@@ -21,15 +21,16 @@ Built with Next.js App Router, React, TypeScript, responsive CSS and Lucide icon
 
 Every asset, project and collection is **illustrative sample content**. Nothing is licensed, real or downloadable.
 
-## Cloud sync (Supabase)
+## Cloud sync and accounts (Supabase)
 
 1. Run `supabase/schema.sql` in the Supabase dashboard (SQL Editor).
-2. In Supabase: Authentication → Sign In / Providers → enable **Anonymous sign-ins**.
-3. Set these project secrets in Freebuff (Settings → Project settings → Secrets):
+2. In Supabase: Authentication → Sign In / Providers → enable **Anonymous sign-ins**. Keep **Email** enabled for magic links.
+3. In Supabase: Authentication → URL Configuration → Redirect URLs, add `https://<your-site>/auth/callback` and `http://localhost:3000/auth/callback`.
+4. Set these project secrets in Freebuff (Settings → Project settings → Secrets):
    - `NEXT_PUBLIC_SUPABASE_URL` — project URL, for example `https://xxxx.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_...`)
 
-Each browser gets a private anonymous user. Row Level Security keeps each user's row private. Without the env vars, the workspace stays local-only.
+Each browser starts as a private anonymous user. Row Level Security keeps each user's row private. In **Profile & settings → Account**, a guest enters an email and receives a magic link. Links use PKCE, so open the link in the same browser that asked for it. Opening the link signs the user in. If the account has no cloud row yet, the current workspace is uploaded to it, so guest work moves to the account. On a new device, open BVAULT there and enter the same email to get a link for that browser. Sign out returns the browser to a fresh guest workspace with sample data. Without the env vars, the workspace stays local-only.
 
 ## Scripts
 
@@ -44,7 +45,7 @@ npm run typecheck # TypeScript check
 ## Structure
 
 ```
-app/                 App Router pages and global styles
+app/                 App Router pages (including /auth/callback) and global styles
 components/          Workspace shell, views, cards, previews, drawer, provider
 lib/supabase.ts      Supabase client and sync labels
 supabase/schema.sql  Table, Row Level Security policies and grants

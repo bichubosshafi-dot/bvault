@@ -31,6 +31,12 @@ export const SYNC_NOTE: Record<SyncStatus, string> = {
   error: "Could not reach the cloud. Changes stay in this browser and sync later.",
 };
 
+/** Where Supabase sends the user after they open a magic-link email. */
+export function getAuthCallbackUrl(): string {
+  if (typeof window === "undefined") return "/auth/callback";
+  return `${window.location.origin}/auth/callback`;
+}
+
 let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
@@ -40,7 +46,11 @@ export function getSupabaseClient(): SupabaseClient | null {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        // PKCE magic links: the one-time code in the link is exchanged in the
+        // same browser that asked for the link.
+        flowType: "pkce",
+        // Reads the session tokens or one-time code that Supabase puts in the URL.
+        detectSessionInUrl: true,
       },
     });
   }

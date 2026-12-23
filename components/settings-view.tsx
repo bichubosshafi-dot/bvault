@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Info, RotateCcw, ShieldCheck, UserRound } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, Info, LogOut, Mail, RotateCcw, ShieldCheck, UserRound } from "lucide-react";
 import { DEFAULT_PREFERENCES, SAMPLE_PROJECTS, ASSETS, DEFAULT_COLLECTIONS } from "@/lib/data";
 import { SYNC_LABEL, SYNC_NOTE, isSupabaseConfigured } from "@/lib/supabase";
 import { useWorkspace } from "./workspace-provider";
@@ -15,9 +15,31 @@ export function SettingsView() {
     savedIds,
     collections,
     syncStatus,
+    accountEmail,
+    sendSignInLink,
+    signOut,
   } = useWorkspace();
   const cloudActive =
     isSupabaseConfigured && (syncStatus === "synced" || syncStatus === "syncing");
+  const [email, setEmail] = useState("");
+  const [sendingLink, setSendingLink] = useState(false);
+  const [authMessage, setAuthMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSendLink = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sendingLink) return;
+    setSendingLink(true);
+    setAuthMessage(null);
+    const result = await sendSignInLink(email);
+    setSendingLink(false);
+    setAuthMessage({ ok: result.ok, text: result.message });
+    if (result.ok) setEmail("");
+  };
+
+  const handleSignOut = async () => {
+    setAuthMessage(null);
+    await signOut();
+  };
   const [name, setName] = useState(preferences.displayName);
   const [role, setRole] = useState(preferences.role);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -66,6 +88,89 @@ export function SettingsView() {
       </section>
 
       <div className="settings-grid">
+        <section className="panel panel-wide account-panel" aria-labelledby="account-title">
+          <div className="panel-head">
+            <span className="panel-icon" aria-hidden="true">
+              <Mail size={18} />
+            </span>
+            <div>
+              <h2 id="account-title" className="panel-title">
+                Account
+              </h2>
+              <p className="panel-sub">
+                Sign in with your email to keep the same workspace on every device.
+              </p>
+            </div>
+          </div>
+
+          {!isSupabaseConfigured ? (
+            <div className="drawer-note">
+              <Info size={15} aria-hidden="true" />
+              <p>Cloud sync is off. Add the Supabase project secrets to turn on accounts.</p>
+            </div>
+          ) : accountEmail ? (
+            <div className="account-current">
+              <span className="account-badge">
+                <Check size={13} aria-hidden="true" />
+                Signed in
+              </span>
+              <strong>{accountEmail}</strong>
+              <p>
+                Your saves, collections and profile sync to this account. Use this email on another
+                device to open the same workspace there.
+              </p>
+              <div className="panel-actions">
+                <button type="button" className="button button-ghost" onClick={handleSignOut}>
+                  <LogOut size={15} aria-hidden="true" />
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="account-guest">
+              <p className="account-copy">
+                You are using a private guest workspace in this browser. Enter your email and
+                BVAULT will send you a sign-in link. Your current saves move with you, and you can
+                open them on other devices.
+              </p>
+              <form className="account-form" onSubmit={handleSendLink}>
+                <label className="field">
+                  <span>Email address</span>
+                  <input
+                    type="email"
+                    required
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="you@studio.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="button button-lime"
+                  disabled={sendingLink || !email.trim()}
+                >
+                  <Mail size={16} aria-hidden="true" />
+                  {sendingLink ? "Sending…" : "Send sign-in link"}
+                </button>
+              </form>
+              {authMessage ? (
+                <p
+                  className={`account-message ${authMessage.ok ? "is-ok" : "is-error"}`}
+                  role="status"
+                >
+                  {authMessage.text}
+                </p>
+              ) : null}
+              <p className="account-hint">
+                Open the link in this same browser to finish. On a new device, open BVAULT there
+                first, then enter the same email to get a fresh link.
+              </p>
+            </div>
+          )}
+        </section>
+
         <section className="panel" aria-labelledby="profile-title">
           <div className="panel-head">
             <span className="panel-icon" aria-hidden="true">
