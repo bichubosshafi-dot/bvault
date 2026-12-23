@@ -13,12 +13,23 @@ Built with Next.js App Router, React, TypeScript, responsive CSS and Lucide icon
 - Projects section with status filters and expandable linked assets.
 - Collections: select, create, delete, and add or remove assets.
 - Saved assets view.
-- Profile and settings: local display name and role, compact cards, reduced motion and a local reset.
-- All choices persist in `localStorage` for this browser only.
+- Profile and settings: display name and role, compact cards, reduced motion and a workspace reset.
+- Choices persist in `localStorage` for this browser.
+- Optional cloud sync: saves, collections and profile are stored in Supabase when the two env vars below are set.
 
 ## Sample data notice
 
-Every asset, project and collection is **illustrative sample content**. Nothing is licensed, real or downloadable. There is no login, no account and no backend.
+Every asset, project and collection is **illustrative sample content**. Nothing is licensed, real or downloadable.
+
+## Cloud sync (Supabase)
+
+1. Run `supabase/schema.sql` in the Supabase dashboard (SQL Editor).
+2. In Supabase: Authentication → Sign In / Providers → enable **Anonymous sign-ins**.
+3. Set these project secrets in Freebuff (Settings → Project settings → Secrets):
+   - `NEXT_PUBLIC_SUPABASE_URL` — project URL, for example `https://xxxx.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_...`)
+
+Each browser gets a private anonymous user. Row Level Security keeps each user's row private. Without the env vars, the workspace stays local-only.
 
 ## Scripts
 
@@ -35,6 +46,8 @@ npm run typecheck # TypeScript check
 ```
 app/                 App Router pages and global styles
 components/          Workspace shell, views, cards, previews, drawer, provider
+lib/supabase.ts      Supabase client and sync labels
+supabase/schema.sql  Table, Row Level Security policies and grants
 lib/data.ts          Sample assets, projects, collections and defaults
 lib/types.ts         Shared TypeScript types
 ```

@@ -4,14 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bookmark,
+  Cloud,
+  CloudCheck,
+  CloudOff,
   FolderKanban,
   LayoutGrid,
   Layers,
-  Settings2,
   SlidersHorizontal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
+import { SYNC_NOTE } from "@/lib/supabase";
 import { useWorkspace } from "./workspace-provider";
 
 interface NavItem {
@@ -32,7 +35,36 @@ const ACCOUNT_NAV: NavItem[] = [{ href: "/settings", label: "Profile & settings"
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { savedIds, collections, preferences } = useWorkspace();
+  const { savedIds, collections, preferences, syncStatus } = useWorkspace();
+
+  const workspaceCard = (() => {
+    if (syncStatus === "synced" || syncStatus === "syncing") {
+      return {
+        icon: <CloudCheck size={16} aria-hidden="true" />,
+        title: "Cloud workspace",
+        text: SYNC_NOTE.synced,
+      };
+    }
+    if (syncStatus === "connecting") {
+      return {
+        icon: <Cloud size={16} aria-hidden="true" />,
+        title: "Connecting",
+        text: SYNC_NOTE.connecting,
+      };
+    }
+    if (syncStatus === "error") {
+      return {
+        icon: <CloudOff size={16} aria-hidden="true" />,
+        title: "Sync paused",
+        text: SYNC_NOTE.error,
+      };
+    }
+    return {
+      icon: <CloudOff size={16} aria-hidden="true" />,
+      title: "Local workspace",
+      text: "Saved assets, collections and settings stay on this device.",
+    };
+  })();
 
   const badgeValue = (badge?: NavItem["badge"]) => {
     if (badge === "saved") return savedIds.length;
@@ -94,11 +126,11 @@ export function Sidebar() {
       </div>
 
       <div className="sidebar-bottom">
-        <div className="local-card">
-          <Settings2 size={16} aria-hidden="true" />
+        <div className={`local-card is-${syncStatus}`}>
+          {workspaceCard.icon}
           <div>
-            <strong>Local workspace</strong>
-            <p>Saved assets, collections and settings stay on this device.</p>
+            <strong>{workspaceCard.title}</strong>
+            <p>{workspaceCard.text}</p>
           </div>
         </div>
         <Link href="/settings" className="profile-mini" aria-label="Open profile and settings">

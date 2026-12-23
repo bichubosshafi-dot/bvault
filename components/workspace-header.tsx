@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
 import { Brand } from "./brand";
+import { SYNC_LABEL, SYNC_NOTE } from "@/lib/supabase";
 import { useWorkspace } from "./workspace-provider";
 
 const TITLES: Record<string, string> = {
@@ -16,7 +17,7 @@ const TITLES: Record<string, string> = {
 
 export function WorkspaceHeader() {
   const pathname = usePathname();
-  const { preferences } = useWorkspace();
+  const { preferences, syncStatus } = useWorkspace();
   const title = TITLES[pathname] ?? "Library";
 
   const initials = preferences.displayName
@@ -40,7 +41,10 @@ export function WorkspaceHeader() {
       </div>
 
       <div className="topbar-actions">
-        <span className="topbar-sample-pill">Sample data only</span>
+        <span className={`sync-pill is-${syncStatus}`} title={SYNC_NOTE[syncStatus]}>
+          <span className="sync-pill-dot" aria-hidden="true" />
+          <span className="sync-pill-label">{SYNC_LABEL[syncStatus]}</span>
+        </span>
         <Link href="/settings" className="topbar-icon" aria-label="Profile and settings">
           <SlidersHorizontal size={17} aria-hidden="true" />
         </Link>

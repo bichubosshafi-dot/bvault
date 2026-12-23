@@ -50,3 +50,5 @@ export interface Preferences {
   compactCards: boolean;
   reduceMotion: boolean;
 }
+
+export type SyncStatus = "local" | "connecting" | "synced" | "syncing" | "error";

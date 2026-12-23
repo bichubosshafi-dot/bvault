@@ -3,11 +3,21 @@
 import { useEffect, useState } from "react";
 import { Check, Info, RotateCcw, ShieldCheck, UserRound } from "lucide-react";
 import { DEFAULT_PREFERENCES, SAMPLE_PROJECTS, ASSETS, DEFAULT_COLLECTIONS } from "@/lib/data";
+import { SYNC_LABEL, SYNC_NOTE, isSupabaseConfigured } from "@/lib/supabase";
 import { useWorkspace } from "./workspace-provider";
 
 export function SettingsView() {
-  const { preferences, updatePreferences, resetWorkspace, notify, savedIds, collections } =
-    useWorkspace();
+  const {
+    preferences,
+    updatePreferences,
+    resetWorkspace,
+    notify,
+    savedIds,
+    collections,
+    syncStatus,
+  } = useWorkspace();
+  const cloudActive =
+    isSupabaseConfigured && (syncStatus === "synced" || syncStatus === "syncing");
   const [name, setName] = useState(preferences.displayName);
   const [role, setRole] = useState(preferences.role);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -48,8 +58,9 @@ export function SettingsView() {
             Your workspace, <em>your way.</em>
           </h1>
           <p className="hero-sub">
-            Change how the workspace looks and how your profile appears. There is no account and no
-            server. All choices stay in this browser.
+            {cloudActive
+              ? "Change how the workspace looks and how your profile appears. Your saves, collections and profile sync to your private cloud workspace."
+              : "Change how the workspace looks and how your profile appears. All choices stay in this browser."}
           </p>
         </div>
       </section>
@@ -64,7 +75,7 @@ export function SettingsView() {
               <h2 id="profile-title" className="panel-title">
                 Profile
               </h2>
-              <p className="panel-sub">Shown in the sidebar, header and on this device only.</p>
+              <p className="panel-sub">Shown in the sidebar, header and your workspace.</p>
             </div>
           </div>
 
@@ -124,7 +135,7 @@ export function SettingsView() {
                 Discard changes
               </button>
             ) : (
-              <span className="saved-hint">Saved locally</span>
+              <span className="saved-hint">{cloudActive ? "Synced to cloud" : "Saved locally"}</span>
             )}
           </div>
         </section>
@@ -258,14 +269,19 @@ export function SettingsView() {
               <dt>Profile defaults</dt>
               <dd>{DEFAULT_PREFERENCES.role}</dd>
             </div>
+            <div>
+              <dt>Cloud sync</dt>
+              <dd>{SYNC_LABEL[syncStatus]}</dd>
+            </div>
           </dl>
 
           <div className="drawer-note">
             <Info size={15} aria-hidden="true" />
             <p>
-              No account, no login and no server storage. Every asset is an illustrative sample.
-              Nothing here is licensed or downloadable. Saves, collections and settings use this
-              browser&apos;s local storage only.
+              Every asset is an illustrative sample. Nothing here is licensed or downloadable.{" "}
+              {isSupabaseConfigured
+                ? `${SYNC_NOTE[syncStatus]} This browser keeps a local copy so the workspace still works offline.`
+                : "Saves, collections and settings use this browser's local storage only."}
             </p>
           </div>
         </section>

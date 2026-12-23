@@ -16,10 +16,12 @@ import {
   DEFAULT_SAVED_IDS,
   ASSET_MAP,
 } from "@/lib/data";
-import type { Collection, Preferences } from "@/lib/types";
+import type { Collection, Preferences, SyncStatus } from "@/lib/types";
+import { getSupabaseClient } from "@/lib/supabase";
 import { AssetDrawer } from "./asset-drawer";
 
 const STORAGE_KEY = "bvault.workspace.v1";
+const SYNC_DELAY_MS = 500;
 
 interface Toast {
   id: number;
@@ -28,6 +30,7 @@ interface Toast {
 
 interface WorkspaceContextValue {
   hydrated: boolean;
+  syncStatus: SyncStatus;
   savedIds: string[];
   collections: Collection[];
   preferences: Preferences;
@@ -52,28 +55,80 @@ interface StoredState {
   preferences: Preferences;
 }
 
-function isStoredState(value: unknown): value is StoredState {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<StoredState>;
-  return (
-    Array.isArray(candidate.savedIds) &&
-    candidate.savedIds.every((id) => typeof id === "string") &&
-    Array.isArray(candidate.collections) &&
-    candidate.collections.every(
-      (c) =>
-        c &&
-        typeof c.id === "string" &&
-        typeof c.name === "string" &&
-        typeof c.description === "string" &&
-        Array.isArray(c.assetIds),
-    ) &&
-    typeof candidate.preferences === "object" &&
-    candidate.preferences !== null
+const LOCAL_DEFAULTS: StoredState = {
+  savedIds: DEFAULT_SAVED_IDS,
+  collections: DEFAULT_COLLECTIONS,
+  preferences: DEFAULT_PREFERENCES,
+};
+
+function normalizeSavedIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (id): id is string => typeof id === "string" && Boolean(ASSET_MAP[id]),
   );
+}
+
+function normalizeCollections(value: unknown): Collection[] {
+  if (!Array.isArray(value)) return [];
+  const result: Collection[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const c = item as Partial<Collection>;
+    if (typeof c.id !== "string" || typeof c.name !== "string") continue;
+    result.push({
+      id: c.id,
+      name: c.name,
+      description: typeof c.description === "string" ? c.description : "",
+      assetIds: normalizeSavedIds(c.assetIds),
+      createdAt: typeof c.createdAt === "number" ? c.createdAt : Date.now(),
+    });
+  }
+  return result;
+}
+
+function normalizePreferences(value: unknown): Preferences {
+  const patch =
+    value && typeof value === "object" ? (value as Partial<Preferences>) : {};
+  return {
+    displayName:
+      typeof patch.displayName === "string" && patch.displayName.trim()
+        ? patch.displayName
+        : DEFAULT_PREFERENCES.displayName,
+    role:
+      typeof patch.role === "string" && patch.role.trim()
+        ? patch.role
+        : DEFAULT_PREFERENCES.role,
+    compactCards: Boolean(patch.compactCards),
+    reduceMotion: Boolean(patch.reduceMotion),
+  };
+}
+
+/** Read a state object from local storage or a Supabase row. */
+function normalizeState(value: unknown): StoredState | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  const saved = source.savedIds ?? source.saved_ids;
+  const collections = source.collections;
+  const preferences = source.preferences ?? source.prefs;
+  if (!Array.isArray(saved) || !Array.isArray(collections)) return null;
+  return {
+    savedIds: normalizeSavedIds(saved),
+    collections: normalizeCollections(collections),
+    preferences: normalizePreferences(preferences),
+  };
+}
+
+function serializeState(state: StoredState): string {
+  return JSON.stringify({
+    savedIds: state.savedIds,
+    collections: state.collections,
+    preferences: state.preferences,
+  });
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
   const [savedIds, setSavedIds] = useState<string[]>(DEFAULT_SAVED_IDS);
   const [collections, setCollections] = useState<Collection[]>(DEFAULT_COLLECTIONS);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
@@ -81,20 +136,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Cloud sync bookkeeping.
+  const localStateRef = useRef<StoredState>(LOCAL_DEFAULTS);
+  const remoteReadyRef = useRef(false);
+  const lastSyncedRef = useRef("");
+  const cloudUserIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (isStoredState(parsed)) {
-          setSavedIds(parsed.savedIds.filter((id) => Boolean(ASSET_MAP[id])));
-          setCollections(
-            parsed.collections.map((c) => ({
-              ...c,
-              assetIds: c.assetIds.filter((id) => Boolean(ASSET_MAP[id])),
-            })),
-          );
-          setPreferences({ ...DEFAULT_PREFERENCES, ...parsed.preferences });
+        const parsed = normalizeState(JSON.parse(raw));
+        if (parsed) {
+          setSavedIds(parsed.savedIds);
+          setCollections(parsed.collections);
+          setPreferences(parsed.preferences);
         }
       }
     } catch {
@@ -103,14 +159,133 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, []);
 
+  // Persist every change to local storage. This is the offline copy.
   useEffect(() => {
     if (!hydrated) return;
+    localStateRef.current = { savedIds, collections, preferences };
     try {
-      const payload: StoredState = { savedIds, collections, preferences };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localStateRef.current));
     } catch {
       // Local storage can be full or blocked. The workspace still works in memory.
     }
+  }, [hydrated, savedIds, collections, preferences]);
+
+  // Link this browser to a private anonymous Supabase user, then load the cloud copy.
+  useEffect(() => {
+    if (!hydrated) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+
+    async function connect() {
+      if (!supabase) return;
+      setSyncStatus("connecting");
+      try {
+        let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (cancelled) return;
+        if (sessionError) {
+          setSyncStatus("error");
+          return;
+        }
+        if (!sessionData.session) {
+          const { data, error } = await supabase.auth.signInAnonymously();
+          if (cancelled) return;
+          if (error || !data.session) {
+            setSyncStatus("error");
+            return;
+          }
+          sessionData = { session: data.session };
+        }
+
+        const userId = sessionData.session.user.id;
+        cloudUserIdRef.current = userId;
+
+        const { data: row, error: loadError } = await supabase
+          .from("workspace_state")
+          .select("saved_ids, collections, preferences")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (cancelled) return;
+        if (loadError) {
+          setSyncStatus("error");
+          return;
+        }
+
+        if (row) {
+          const remote = normalizeState(row);
+          const next = remote ?? LOCAL_DEFAULTS;
+          lastSyncedRef.current = serializeState(next);
+          setSavedIds(next.savedIds);
+          setCollections(next.collections);
+          setPreferences(next.preferences);
+          remoteReadyRef.current = true;
+          setSyncStatus("synced");
+          return;
+        }
+
+        // No cloud copy yet. Upload what this browser has now.
+        const local = localStateRef.current;
+        const { error: createError } = await supabase.from("workspace_state").upsert(
+          {
+            user_id: userId,
+            saved_ids: local.savedIds,
+            collections: local.collections,
+            preferences: local.preferences,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id", ignoreDuplicates: true },
+        );
+        if (cancelled) return;
+        if (createError) {
+          setSyncStatus("error");
+          return;
+        }
+        lastSyncedRef.current = serializeState(local);
+        remoteReadyRef.current = true;
+        setSyncStatus("synced");
+      } catch {
+        if (!cancelled) setSyncStatus("error");
+      }
+    }
+
+    void connect();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated]);
+
+  // Push changes to the cloud after the first cloud copy is in place.
+  useEffect(() => {
+    if (!hydrated || !remoteReadyRef.current) return;
+    const supabase = getSupabaseClient();
+    const userId = cloudUserIdRef.current;
+    if (!supabase || !userId) return;
+
+    const state: StoredState = { savedIds, collections, preferences };
+    const snapshot = serializeState(state);
+    if (snapshot === lastSyncedRef.current) return;
+
+    setSyncStatus("syncing");
+    const timer = setTimeout(async () => {
+      const { error } = await supabase.from("workspace_state").upsert(
+        {
+          user_id: userId,
+          saved_ids: state.savedIds,
+          collections: state.collections,
+          preferences: state.preferences,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" },
+      );
+      if (error) {
+        setSyncStatus("error");
+        return;
+      }
+      lastSyncedRef.current = snapshot;
+      setSyncStatus("synced");
+    }, SYNC_DELAY_MS);
+
+    return () => clearTimeout(timer);
   }, [hydrated, savedIds, collections, preferences]);
 
   useEffect(() => {
@@ -211,6 +386,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       hydrated,
+      syncStatus,
       savedIds,
       collections,
       preferences,
@@ -228,6 +404,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }),
     [
       hydrated,
+      syncStatus,
       savedIds,
       collections,
       preferences,
