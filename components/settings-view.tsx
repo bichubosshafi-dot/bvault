@@ -130,8 +130,8 @@ export function SettingsView() {
             <div className="account-guest">
               <p className="account-copy">
                 You are using a private guest workspace in this browser. Enter your email and
-                BVAULT will send you a sign-in link. Your current saves move with you, and you can
-                open them on other devices.
+                BVAULT will send you a sign-in link. Open the link on any device to finish. Your
+                current saves move with you, and you can open them on other devices.
               </p>
               <form className="account-form" onSubmit={handleSendLink}>
                 <label className="field">
@@ -164,8 +164,8 @@ export function SettingsView() {
                 </p>
               ) : null}
               <p className="account-hint">
-                Open the link in this same browser to finish. On a new device, open BVAULT there
-                first, then enter the same email to get a fresh link.
+                Each link works one time and expires after a short while. To open the workspace on
+                another device, enter the same email there and open the new link.
               </p>
             </div>
           )}

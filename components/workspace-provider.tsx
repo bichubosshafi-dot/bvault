@@ -397,7 +397,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (error) return { ok: false, message: error.message };
       return {
         ok: true,
-        message: `Check ${trimmed}. Open the sign-in link in the same browser to finish.`,
+        message: `Check ${trimmed}. Open the sign-in link to finish.`,
       };
     } catch {
       return { ok: false, message: "Could not reach the cloud. Check your connection and try again." };

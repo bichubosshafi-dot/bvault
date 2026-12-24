@@ -6,6 +6,13 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 
+const LINK_ERROR =
+  "This sign-in link is not valid, has expired, or was already used. Open Profile & settings and request a new link.";
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -20,49 +27,66 @@ export default function AuthCallbackPage() {
     // Supabase puts errors in the hash or the query string when a link is bad or expired.
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const query = new URLSearchParams(window.location.search);
-    const urlError = hash.get("error_description") ?? query.get("error_description");
+    const urlError =
+      hash.get("error_description") ??
+      query.get("error_description") ??
+      hash.get("error") ??
+      query.get("error");
     if (urlError) {
       setError(urlError);
       return;
     }
 
+    // New links put the tokens in the hash. Old PKCE links put a one-time code
+    // in the query string.
+    const hasHashTokens = Boolean(hash.get("access_token") && hash.get("refresh_token"));
     const code = query.get("code");
-    const linkError =
-      "This sign-in link is not valid or it has already been used. Open the link in the same browser where you asked for it, or request a new link in Settings.";
+    if (!hasHashTokens && !code) {
+      setError(LINK_ERROR);
+      return;
+    }
 
     let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        // The Supabase client may already have exchanged the one-time code.
-        // It only does that when this browser holds the matching verifier.
-        const { data } = await supabase.auth.getSession();
-        if (cancelled) return;
-        let session = data.session;
 
-        if (code) {
-          // A guest session has no email. Any session without an email means the
-          // code exchange did not happen yet (or failed). Try it here to learn.
-          if (!session || !session.user.email) {
+    async function finishSignIn() {
+      if (!supabase) return;
+      let codeTried = false;
+
+      // The Supabase client reads the session tokens from the URL when it
+      // loads. Give it a moment, then read the session. If this is an old PKCE
+      // link, try the one-time code as a fallback.
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        if (cancelled) return;
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (cancelled) return;
+          let session = data.session;
+
+          if (code && !codeTried && (!session || !session.user.email)) {
+            codeTried = true;
             const { data: exchanged, error: exchangeError } =
               await supabase.auth.exchangeCodeForSession(code);
             if (cancelled) return;
-            session = !exchangeError && exchanged.session ? exchanged.session : null;
+            if (!exchangeError && exchanged.session) session = exchanged.session;
           }
-        }
 
-        if (session) {
-          router.replace("/library");
-        } else {
-          setError(linkError);
+          if (session?.user.email) {
+            router.replace("/library");
+            return;
+          }
+        } catch {
+          // Try again on the next pass.
         }
-      } catch {
-        if (!cancelled) setError("Could not finish sign-in. Check your connection and try again.");
+        await sleep(250);
       }
-    }, 300);
+
+      if (!cancelled) setError(LINK_ERROR);
+    }
+
+    void finishSignIn();
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [router]);
 

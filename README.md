@@ -30,7 +30,7 @@ Every asset, project and collection is **illustrative sample content**. Nothing 
    - `NEXT_PUBLIC_SUPABASE_URL` — project URL, for example `https://xxxx.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_...`)
 
-Each browser starts as a private anonymous user. Row Level Security keeps each user's row private. In **Profile & settings → Account**, a guest enters an email and receives a magic link. Links use PKCE, so open the link in the same browser that asked for it. Opening the link signs the user in. If the account has no cloud row yet, the current workspace is uploaded to it, so guest work moves to the account. On a new device, open BVAULT there and enter the same email to get a link for that browser. Sign out returns the browser to a fresh guest workspace with sample data. Without the env vars, the workspace stays local-only.
+Each browser starts as a private anonymous user. Row Level Security keeps each user's row private. In **Profile & settings → Account**, a guest enters an email and receives a magic link. The link uses Supabase's standard implicit flow, so it works in any browser or device. Each link works one time. Opening the link signs the user in. If the account has no cloud row yet, the current workspace is uploaded to it, so guest work moves to the account. To open the same workspace on a new device, enter the same email there and open the new link. Sign out returns the browser to a fresh guest workspace with sample data. Without the env vars, the workspace stays local-only.
 
 ## Scripts
 

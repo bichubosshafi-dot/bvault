@@ -46,9 +46,10 @@ export function getSupabaseClient(): SupabaseClient | null {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        // PKCE magic links: the one-time code in the link is exchanged in the
-        // same browser that asked for the link.
-        flowType: "pkce",
+        // Standard magic links: the email link carries the sign-in tokens in
+        // its URL fragment, so it works in any browser or device. PKCE would
+        // tie the link to the browser that asked for it.
+        flowType: "implicit",
         // Reads the session tokens or one-time code that Supabase puts in the URL.
         detectSessionInUrl: true,
       },
