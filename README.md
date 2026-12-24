@@ -25,19 +25,30 @@ Every asset, project and collection is **illustrative sample content**. Nothing 
 
 1. Run `supabase/schema.sql` in the Supabase dashboard (SQL Editor).
 2. In Supabase: Authentication → Sign In / Providers → enable **Anonymous sign-ins**. Keep **Email** enabled for magic links.
-3. In Supabase: Authentication → URL Configuration → Redirect URLs, add `https://<your-site>/auth/callback` and `http://localhost:3000/auth/callback`.
+3. In Supabase: Authentication → URL Configuration → Redirect URLs, add `https://<your-site>/auth/callback` for every public address you use, for example the deployed site. The local dev preview is private to the Freebuff Browser panel, so use the public site for sign-in links and other devices.
 4. Set these project secrets in Freebuff (Settings → Project settings → Secrets):
    - `NEXT_PUBLIC_SUPABASE_URL` — project URL, for example `https://xxxx.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_...`)
 
 Each browser starts as a private anonymous user. Row Level Security keeps each user's row private. In **Profile & settings → Account**, a guest enters an email and receives a magic link. The link uses Supabase's standard implicit flow, so it works in any browser or device. Each link works one time. Opening the link signs the user in. If the account has no cloud row yet, the current workspace is uploaded to it, so guest work moves to the account. To open the same workspace on a new device, enter the same email there and open the new link. Sign out returns the browser to a fresh guest workspace with sample data. Without the env vars, the workspace stays local-only.
 
+## Public static build (Sites)
+
+The app is fully client-side. For public hosting on Cloudflare Workers (Freebuff Sites):
+
+```bash
+STATIC_EXPORT=1 npm run build   # writes the static site to out/
+```
+
+`deploy.json` points Sites at the worker in `sites/worker.mjs` and the `out/` assets. The preview site is `https://bvault-8hwakh-preview.freebuff.site`. Add `https://bvault-8hwakh-preview.freebuff.site/auth/callback` to Supabase Redirect URLs. The site id is in `sites/site-id.txt`.
+
 ## Scripts
 
 ```bash
 npm install
 npm run dev       # start the dev server
-npm run build     # production build
+npm run build     # production build (Node server)
+STATIC_EXPORT=1 npm run build  # static export to out/
 npm run start     # serve the production build
 npm run typecheck # TypeScript check
 ```
